@@ -1,0 +1,9 @@
+video            switches    lost    swap   break
+MOT17-02-FRCNN         42      31       0      11
+MOT17-04-FRCNN         16      16       0       0
+MOT17-05-FRCNN         32      15      16       1
+MOT17-09-FRCNN         18      13       4       1
+MOT17-10-FRCNN        163      92      34      37
+MOT17-11-FRCNN         42      20       9      13
+MOT17-13-FRCNN        495      91     238     166
+ALL                   808     278     301     229
