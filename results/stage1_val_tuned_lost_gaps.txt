@@ -1,0 +1,6 @@
+lost switches of stage1_val_tuned (max_age 90), by frames without cover
+not covered for          switches
+1-9 frames                    148
+10-90 frames                  102
+more than 90 frames            19
+ALL                           269
