@@ -4,6 +4,8 @@ A multi-object people tracker written from scratch (no tracking library), and a 
 **identity switches** on MOT17. Each stage adds one idea, and each idea is measured with the same fair
 evaluation, so the table shows what every change really does — including the change that did not help.
 
+**Report (2 pages):** [report/report.pdf](report/report.pdf)
+
 ## Results
 
 Second halves of the 7 MOT17 training videos, public **FRCNN** detections, scored with
@@ -33,6 +35,11 @@ Every score comes from a file in [`results/`](results/).
   about 2–12% of boxes per video score below 0.6 (counted from the detection files). The ByteTrack-style second round recovered
   499 missed detections, but added 337 false boxes and 37 ID switches compared with simply
   dropping those boxes. IDF1 did not improve (58.0 → 57.9).
+- **Most switches left happen after a short disappearance.** Every switch was labelled by its likely
+  cause (`results/stage*_val_tuned_switch_causes.txt`). The Kalman filter removed most *swaps*
+  between nearby people (301 → 74), but not switches after a person was briefly not covered
+  (*lost*: 278 → 269), which are now more than half. 250 of those 269 people came back within
+  `max_age`, so waiting longer would not help (`results/stage1_val_tuned_lost_gaps.txt`).
 
 ### Fair evaluation
 - **Half split.** Each training video is cut in the middle. Settings (`max_age`) are tuned on the
@@ -51,8 +58,9 @@ Every score comes from a file in [`results/`](results/).
 - Only public FRCNN detections from MOT17 training videos; no test-set results.
 - Seven short clips (second halves only), so a difference of a few switches may be noise.
 - The Kalman noise values, the IoU limit 0.3 and the 0.6 / 0.5 thresholds of stage 2 were set by hand, not tuned.
-- No appearance features yet: two people who cross with similar motion can still swap IDs
-  (MOT17-10 and MOT17-11 keep many of their switches).
+- No appearance features yet, so a person who comes back after a short occlusion is often not
+  recognised. On MOT17-11 the Kalman filter added switches (42 → 62); the cause is still open.
+- The switch causes are rules on the box files, without images.
 - These numbers are a study against my own baselines. They are not comparable with published
   trackers that use stronger private detectors.
 
@@ -68,7 +76,8 @@ tracker/stage2.py     round 1: sure boxes (score >= 0.6), IoU >= 0.3;
                       round 2: tracks left vs unsure boxes, IoU >= 0.5;
                       an unsure box never starts a new track
 tracker/io_mot.py     read det.txt / seqinfo.ini, write MOTChallenge results
-tests/                36 unit tests (IoU, matching, Kalman, file reading, all three stages)
+tracker/switches.py   find every ID switch with TrackEval's rules and label it lost / swap / break
+tests/                41 unit tests (IoU, matching, Kalman, file reading, all three stages, switches)
 ```
 
 ## Run it
@@ -79,7 +88,7 @@ the detection files.
 ```bash
 python3 -m venv .venv --system-site-packages && source .venv/bin/activate
 pip install numpy scipy pytest
-python -m pytest -q                      # 36 tests
+python -m pytest -q                      # 41 tests
 
 bash scripts/download_data.sh            # MOT17 labels + detections -> data/MOT17 (not in this repo)
 python -m scripts.make_half_split        # first / second halves -> outputs/half/{train,val}
@@ -105,7 +114,9 @@ python -m scripts.evaluate stage1_val $SEQS --gt outputs/half/val
 ```
 
 Other scripts: `scripts/tune_max_age.py` (tuning on the first halves), `scripts/make_oracle.py`
-(oracle test input).
+(oracle test input), `scripts/analyse_switches.py` and `scripts/lost_gaps.py` (failure analysis).
+The report PDF is built from `report/report.html` with
+`google-chrome --headless --no-pdf-header-footer --print-to-pdf=report/report.pdf report/report.html`.
 
 ## Data and licence
 

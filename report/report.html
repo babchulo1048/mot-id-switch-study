@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Where do ID switches come from? A stage-by-stage study of a simple people tracker on MOT17</title>
+<style>
+  @page { size: A4; margin: 1.5cm 1.6cm 1.5cm 1.6cm; }
+  body { font-family: "Times New Roman", "Liberation Serif", "DejaVu Serif", serif; font-size: 9.6pt;
+         line-height: 1.28; color: #000; margin: 0; }
+  header { text-align: center; margin-bottom: 0.35cm; }
+  h1 { font-size: 15pt; margin: 0 0 0.15cm 0; line-height: 1.2; }
+  .author { font-size: 10.5pt; }
+  .meta { font-size: 8.8pt; color: #333; }
+  .abstract { margin: 0.25cm 0.6cm 0.35cm 0.6cm; font-size: 9.2pt; text-align: justify; }
+  .abstract b { font-variant: small-caps; }
+  main { column-count: 2; column-gap: 0.65cm; text-align: justify; hyphens: auto; }
+  h2 { font-size: 10.5pt; margin: 0.22cm 0 0.08cm 0; break-after: avoid; }
+  p { margin: 0 0 0.12cm 0; }
+  ul { margin: 0 0 0.12cm 0; padding-left: 0.45cm; }
+  li { margin-bottom: 0.06cm; }
+  table { border-collapse: collapse; width: 100%; font-size: 8.6pt; margin: 0.08cm 0 0.04cm 0; break-inside: avoid; }
+  th, td { padding: 1.2px 3px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  thead tr { border-top: 1.2px solid #000; border-bottom: 0.7px solid #000; }
+  tbody tr:last-child { border-bottom: 1.2px solid #000; }
+  .caption { font-size: 8.4pt; margin: 0.04cm 0 0.16cm 0; break-before: avoid; }
+  .figure { break-inside: avoid; }
+  .refs { font-size: 8pt; line-height: 1.2; text-align: left; }
+  .refs p { margin: 0 0 0.05cm 0; padding-left: 0.45cm; text-indent: -0.45cm; }
+  code { font-family: "DejaVu Sans Mono", monospace; font-size: 8.2pt; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Where do ID switches come from?<br>A stage-by-stage study of a simple people tracker on MOT17</h1>
+  <div class="author">Eyoel Demis Tademu</div>
+  <div class="meta">Independent project, December 2026 &middot; code and results: github.com/babchulo1048/mot-id-switch-study</div>
+</header>
+
+<div class="abstract"><b>Abstract.</b>
+I built a multi-object people tracker from scratch (NumPy and SciPy only, no tracking library) and added one
+idea at a time. Each idea is measured by identity switches (IDSW) together with IDF1 on the second halves of the
+seven MOT17 training videos, with settings tuned only on the first halves. Kalman motion prediction reduced
+IDSW from 808 to 494 (&minus;39%) and raised IDF1 from 55.0 to 57.8, but almost all of the reduction came from one
+video filmed from a moving bus. A ByteTrack-style second matching round for low-score boxes did not beat simply
+dropping those boxes (416 vs 379 IDSW). A per-switch analysis, which reproduces TrackEval's IDSW counts exactly,
+shows that motion prediction removed most identity swaps between nearby people (301 &rarr; 74) but not the
+switches after a short disappearance (278 &rarr; 269), which are now more than half of all errors. Most of these
+people came back before the tracker's waiting time ran out, so waiting longer would not help; the evidence points
+to appearance cues as the next step.</div>
+
+<main>
+<h2>1&nbsp;&nbsp;Introduction</h2>
+<p>In tracking-by-detection, a detector gives person boxes in every frame and a tracker links them into
+identities. An <i>identity switch</i> happens when the ID that follows a true person changes. Since SORT [2],
+simple trackers have improved by adding motion prediction, a second matching round for low-confidence boxes
+(ByteTrack [3]) and appearance features (DeepSORT [4]). Benchmarks usually report the total gain of such ideas;
+they say less about <i>which kind</i> of error each idea removes.</p>
+<p>This project asks: for a simple tracker on fixed public detections, which change reduces which kind of ID
+switch, and what is left? It contributes (1) an ablation with a fair tuning protocol, (2) a switch-level
+analysis that matches TrackEval's counts exactly, and (3) honest mixed and negative results. It is a study of
+known design choices, not a new method.</p>
+
+<h2>2&nbsp;&nbsp;Method</h2>
+<p>All stages read the same detections (box and score). In every frame, tracks and detections are paired by the
+Hungarian algorithm [6] on their IoU; pairs with IoU below 0.3 are rejected. An unmatched detection starts a new
+track. A track without a detection is not deleted at once: it waits up to <code>max_age</code> frames. Every stage
+outputs the matched detector boxes, so the boxes are identical across stages and only the IDs differ.</p>
+<ul>
+<li><b>Stage 0</b>: a track is represented by its last box.</li>
+<li><b>Stage 1</b>: a constant-velocity Kalman filter [5] on box centre, width and height and their velocities;
+tracks are matched by their <i>predicted</i> box, as in SORT [2]. Noise values are set by hand.</li>
+<li><b>Stage 1b</b>: stage 1, but detections with score &lt; 0.6 are dropped.</li>
+<li><b>Stage 2</b>: two rounds. Round 1 matches tracks with sure boxes (score &ge; 0.6) at IoU &ge; 0.3. Round 2
+matches the tracks left over with unsure boxes at a stricter IoU &ge; 0.5. An unsure box never starts a track.</li>
+</ul>
+
+<h2>3&nbsp;&nbsp;Evaluation protocol</h2>
+<p><b>Data.</b> The seven MOT17 [1] training videos with the public Faster R-CNN [7] detections; 339 people appear
+in the evaluated halves. The test server is no longer available, so only training videos are used.</p>
+<p><b>Half split.</b> Each video is cut in the middle. <code>max_age</code> is tuned on the first halves for stages 0
+and 1 over {1, 5, 10, 30, 60, 90, 150}, with a rule fixed before looking: highest IDF1, and a larger value must win
+by more than 0.1. Both stages chose 90 (first-half IDF1 54.7 and 58.8). Stages 1b and 2 reuse 90; all other values
+are fixed by hand. All results below are on the second halves.</p>
+<p><b>Metrics.</b> TrackEval [9] computes HOTA [8], CLEAR MOTA and IDSW [10] and IDF1 [11]. IDSW is always reported
+with IDF1, because a tracker can reduce switches simply by dropping tracks early.</p>
+<p><b>Sanity checks.</b> Feeding the ground-truth boxes without IDs gives 0 missed and 0 false boxes on all seven
+videos, so reading, writing and scoring work. Even with these perfect boxes, stage 0 makes 612 switches, almost
+all on MOT17-13 (moving camera): an early sign of the motion problem. The code has 41 unit tests.</p>
+
+<h2>4&nbsp;&nbsp;Results</h2>
+<div class="figure">
+<table>
+<thead><tr><th>Stage</th><th>IDSW&darr;</th><th>IDF1&uarr;</th><th>HOTA&uarr;</th><th>MOTA&uarr;</th><th>IDs</th></tr></thead>
+<tbody>
+<tr><td>0 &nbsp;last box</td><td>808</td><td>55.0</td><td>49.5</td><td>46.7</td><td>611</td></tr>
+<tr><td>1 &nbsp;+ Kalman prediction</td><td>494</td><td>57.8</td><td>51.2</td><td>47.3</td><td>620</td></tr>
+<tr><td>1b + drop score &lt; 0.6</td><td>379</td><td>58.0</td><td>51.3</td><td>47.3</td><td>482</td></tr>
+<tr><td>2 &nbsp;+ second round</td><td>416</td><td>57.9</td><td>51.1</td><td>47.6</td><td>501</td></tr>
+</tbody>
+</table>
+<div class="caption"><b>Table 1.</b> Second halves of the 7 MOT17 training videos, FRCNN detections,
+<code>max_age</code> = 90. 339 true people.</div>
+</div>
+<p><b>Motion prediction.</b> The Kalman filter reduces IDSW by 39% with the same detections and the same tuning.
+The reduction is very uneven: MOT17-13, filmed from a moving bus, goes from 495 to 184, which is 311 of the 314
+fewer switches. The other six videos together go from 313 to 310, and MOT17-11 gets worse (42 &rarr; 62).</p>
+<p><b>Waiting needs prediction.</b> Raising <code>max_age</code> from 1 to 90 raises IDF1 for both stages
+(stage 0: 53.9 &rarr; 55.0; stage 1: 54.7 &rarr; 57.8), but IDSW falls only for stage 1 (541 &rarr; 494) and rises for
+stage 0 (728 &rarr; 808): a waiting track that does not move can take over the wrong person.</p>
+<p><b>Low-score boxes.</b> Only about 2&ndash;12% of boxes per video score below 0.6 (counted from the detection
+files). Compared with dropping them (1b), the second round (2) recovered 499 missed boxes (FN 27490 &rarr; 26991)
+but added 337 false boxes (FP 597 &rarr; 934) and 37 switches, and IDF1 did not improve (58.0 &rarr; 57.9). On these
+detections, simple filtering works better. With seven short clips, a difference of a few switches may be noise.</p>
+
+<h2>5&nbsp;&nbsp;Failure analysis</h2>
+<p>To see which errors each stage removes, I re-implemented TrackEval's CLEAR matching (a tracker box covers a
+true person if IoU &ge; 0.5; the previous frame's pairs are preferred). It reproduces TrackEval's IDSW counts
+exactly on six runs. Each switch is then labelled, in this order:</p>
+<ul>
+<li><b>lost</b>: the person was not covered for at least one frame, then came back with another ID;</li>
+<li><b>swap</b>: no gap, and the new ID was following another person before;</li>
+<li><b>break</b>: no gap, and the new ID had not followed anyone else.</li>
+</ul>
+<div class="figure">
+<table>
+<thead><tr><th>Cause</th><th>Stage 0</th><th>Stage 1</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td>lost</td><td>278</td><td>269</td><td>&minus;9</td></tr>
+<tr><td>swap</td><td>301</td><td>74</td><td>&minus;227</td></tr>
+<tr><td>break</td><td>229</td><td>151</td><td>&minus;78</td></tr>
+<tr><td>total</td><td>808</td><td>494</td><td>&minus;314</td></tr>
+</tbody>
+</table>
+<div class="caption"><b>Table 2.</b> ID switches by cause, second halves, <code>max_age</code> = 90.</div>
+</div>
+<p><b>Prediction removes swaps.</b> Swaps fall from 301 to 74, most of them on MOT17-13 (238 &rarr; 36). A likely
+reason: when the whole picture moves, a person's last box can overlap a neighbour better than the person's new
+box, while the predicted box moves with the person.</p>
+<p><b>Short disappearances are untouched and now dominate.</b> "Lost" switches barely change (278 &rarr; 269) and
+are 54% of the switches left. Of the 269, 148 people were not covered for 1&ndash;9 frames, 102 for 10&ndash;90 frames
+and only 19 for more than 90. So 250 came back before the old track could have been deleted, yet they were not
+matched back to it; the most likely reason is that the predicted box had drifted away from them. A longer <code>max_age</code> could address at most the 19, and
+tuning already showed no IDF1 gain beyond 90 (58.8 at both 90 and 150). Motion alone cannot recognise a person
+after an occlusion; this points to appearance features.</p>
+<p><b>An open question.</b> On MOT17-11 (a shopping mall, filmed by a walking camera), prediction made results
+worse mainly through breaks (13 &rarr; 26). I have not yet found the cause.</p>
+
+<h2>6&nbsp;&nbsp;Limitations</h2>
+<ul>
+<li>Seven short clips, one public detector, training videos only.</li>
+<li>Noise values and thresholds are set by hand; only <code>max_age</code> is tuned.</li>
+<li>The cause labels are rules on box files, without images. "Lost" mixes occlusion with detector misses.</li>
+<li>These numbers compare stages of my own tracker. They are not comparable with published trackers that use
+stronger private detectors.</li>
+</ul>
+
+<h2>7&nbsp;&nbsp;Next steps</h2>
+<p>(1) Add appearance embeddings to re-identify people after a short disappearance and measure whether the "lost"
+switches fall, as a study of one design choice close to DeepSORT [4] and Deep OC-SORT [12]. (2) Find the cause of
+the extra breaks on MOT17-11. (3) Repeat the study with the SDP and DPM detections.</p>
+
+<h2>References</h2>
+<div class="refs">
+<p>[1] A. Milan, L. Leal-Taix&eacute;, I. Reid, S. Roth, K. Schindler. MOT16: A benchmark for multi-object tracking. arXiv:1603.00831, 2016.</p>
+<p>[2] A. Bewley, Z. Ge, L. Ott, F. Ramos, B. Upcroft. Simple online and realtime tracking. ICIP, 2016.</p>
+<p>[3] Y. Zhang et al. ByteTrack: Multi-object tracking by associating every detection box. ECCV, 2022.</p>
+<p>[4] N. Wojke, A. Bewley, D. Paulus. Simple online and realtime tracking with a deep association metric. ICIP, 2017.</p>
+<p>[5] R. E. Kalman. A new approach to linear filtering and prediction problems. Journal of Basic Engineering, 1960.</p>
+<p>[6] H. W. Kuhn. The Hungarian method for the assignment problem. Naval Research Logistics Quarterly, 1955.</p>
+<p>[7] S. Ren, K. He, R. Girshick, J. Sun. Faster R-CNN: Towards real-time object detection with region proposal networks. NeurIPS, 2015.</p>
+<p>[8] J. Luiten et al. HOTA: A higher order metric for evaluating multi-object tracking. IJCV, 2021.</p>
+<p>[9] J. Luiten, A. Hoffhues. TrackEval. github.com/JonathonLuiten/TrackEval, 2020.</p>
+<p>[10] K. Bernardin, R. Stiefelhagen. Evaluating multiple object tracking performance: the CLEAR MOT metrics. EURASIP JIVP, 2008.</p>
+<p>[11] E. Ristani, F. Solera, R. Zou, R. Cucchiara, C. Tomasi. Performance measures and a data set for multi-target, multi-camera tracking. ECCV Workshops, 2016.</p>
+<p>[12] G. Maggiolino, A. Ahmad, J. Cao, K. Kitani. Deep OC-SORT: Multi-pedestrian tracking by adaptive re-identification. ICIP, 2023.</p>
+</div>
+</main>
+</body>
+</html>
