@@ -22,7 +22,8 @@ def main():
     parser.add_argument("--data", default="data/MOT17/train")
     parser.add_argument("--out", default="outputs/stage0")
     parser.add_argument("--stage", type=int, default=0, choices=[0, 1, 2])
-    parser.add_argument("--min-score", type=float, default=0.0)
+    parser.add_argument("--min-score", type=float, default=None,
+                        help="drop boxes with a lower score (default: keep all boxes; DPM scores can be below 0)")
     parser.add_argument("--iou-threshold", type=float, default=0.3)
     parser.add_argument("--max-age", type=int, default=1)
     parser.add_argument("--high-score", type=float, default=0.6, help="stage 2: sure boxes have score >= this")

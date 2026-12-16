@@ -26,6 +26,13 @@ def test_load_detections_drops_low_scores(tmp_path):
     assert dets[1].shape == (1, 5)   # 0.5 is kept: the rule is "score >= min_score"
 
 
+def test_load_detections_keeps_negative_scores_by_default(tmp_path):
+    path = tmp_path / "det.txt"
+    path.write_text("1,-1,1,2,3,4,-0.3\n1,-1,5,6,7,8,2.1\n")   # DPM scores can be below 0
+    dets = load_detections(path)
+    assert dets[1].shape == (2, 5)   # no score limit given -> both boxes are kept
+
+
 def test_read_sequence_length(tmp_path):
     path = tmp_path / "seqinfo.ini"
     path.write_text("[Sequence]\nname=X\nframeRate=30\nseqLength=525\n")
