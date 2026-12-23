@@ -1,0 +1,10 @@
+stage 1, SDP, first halves, 7 videos
+max_age   IDSW    IDF1    HOTA    IDs
+      1   1181    58.5    50.9   1667
+      5    992    62.1    52.8   1142
+     10    990    63.4    53.4   1025
+     30   1030    65.9    55.0    910
+     60   1110    66.5    55.2    875
+     90   1123    67.0    55.5    860
+    150   1125    66.8    55.4    853
+chosen max_age = 90 (IDF1 67.0 on the first halves)
